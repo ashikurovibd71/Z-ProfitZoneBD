@@ -6,22 +6,22 @@ export class Task {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Column()
+  @Column({ type: 'varchar' })
   title!: string;
 
-  @Column()
+  @Column({ type: 'varchar' })
   url!: string;
 
-  @Column({ default: 'auto' }) // auto, manual, subscribe, like, etc.
+  @Column({ type: 'varchar', default: 'auto' }) // auto, manual, subscribe, like, etc.
   type!: string;
 
   @Column({ type: 'decimal', precision: 10, scale: 2 })
   rewardAmount!: number;
 
-  @Column({ default: 30 }) // Time in seconds required to complete
+  @Column({ type: 'int', default: 30 }) // Time in seconds required to complete
   durationSeconds!: number;
 
-  @Column({ default: true })
+  @Column({ type: 'boolean', default: true })
   isActive!: boolean;
 
   @OneToMany(() => UserTask, (userTask: UserTask) => userTask.task)

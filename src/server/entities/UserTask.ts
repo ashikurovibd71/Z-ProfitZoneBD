@@ -11,7 +11,7 @@ export class UserTask {
   @JoinColumn({ name: 'userId' })
   user!: Relation<User>;
 
-  @ManyToOne(() => Task, (task: Task) => task.userTasks)
+  @ManyToOne(() => Task, (task: Task) => task.userTasks, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'taskId' })
   task!: Relation<Task>;
 

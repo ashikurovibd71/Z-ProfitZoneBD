@@ -4,7 +4,8 @@ import { useState, useEffect } from "react";
 import { 
   User, Mail, Phone, Lock, Save, Loader2, CheckCircle2, 
   ShieldAlert, CreditCard, Plus, Trash2, Edit2, 
-  Copy, Check, AlertCircle, Sparkles, Wallet
+  Copy, Check, AlertCircle, Sparkles, Wallet,
+  Database, Download, UploadCloud, RefreshCw, FileText, HardDrive, AlertTriangle
 } from "lucide-react";
 import Swal from 'sweetalert2';
 
@@ -19,6 +20,24 @@ interface PaymentMethod {
   isActive: boolean;
 }
 
+interface BackupItem {
+  filename: string;
+  size: number;
+  createdAt: string;
+  metadata?: {
+    version: string;
+    timestamp: string;
+    appName: string;
+    totalRecords: number;
+    counts: Record<string, number>;
+  };
+}
+
+interface DbStats {
+  counts: Record<string, number>;
+  totalRecords: number;
+}
+
 const METHOD_PRESETS = [
   { name: "bKash", color: "from-pink-600 to-rose-600", bgBadge: "bg-pink-500/20 text-pink-400 border-pink-500/30" },
   { name: "Nagad", color: "from-orange-600 to-amber-600", bgBadge: "bg-orange-500/20 text-orange-400 border-orange-500/30" },
@@ -28,7 +47,7 @@ const METHOD_PRESETS = [
 ];
 
 export default function AdminSettingsPage() {
-  const [activeTab, setActiveTab] = useState<"profile" | "payment">("payment");
+  const [activeTab, setActiveTab] = useState<"profile" | "payment" | "backup">("payment");
 
   // Admin Profile State
   const [formData, setFormData] = useState({
@@ -49,6 +68,13 @@ export default function AdminSettingsPage() {
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
   const [savingPayment, setSavingPayment] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Database Backup State
+  const [serverBackups, setServerBackups] = useState<BackupItem[]>([]);
+  const [dbStats, setDbStats] = useState<DbStats>({ counts: {}, totalRecords: 0 });
+  const [loadingBackups, setLoadingBackups] = useState(false);
+  const [creatingBackup, setCreatingBackup] = useState(false);
+  const [restoringBackup, setRestoringBackup] = useState(false);
 
   // Edit / Add Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -105,6 +131,236 @@ export default function AdminSettingsPage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  useEffect(() => {
+    if (activeTab === "backup") {
+      fetchBackups();
+    }
+  }, [activeTab]);
+
+  const fetchBackups = async () => {
+    try {
+      setLoadingBackups(true);
+      const res = await fetch("/api/admin/backup");
+      if (res.ok) {
+        const data = await res.json();
+        setServerBackups(data.backups || []);
+        if (data.stats) {
+          setDbStats(data.stats);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to load backups:", err);
+    } finally {
+      setLoadingBackups(false);
+    }
+  };
+
+  const handleCreateServerBackup = async () => {
+    try {
+      setCreatingBackup(true);
+      const res = await fetch("/api/admin/backup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "create" })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        Swal.fire({
+          icon: "success",
+          title: "Backup Created!",
+          text: `File "${data.backup?.filename}" saved successfully on server. Total records: ${data.backup?.metadata?.totalRecords}`,
+          timer: 3000
+        });
+        await fetchBackups();
+      } else {
+        Swal.fire({
+          icon: "error",
+          title: "Backup Failed",
+          text: data.error || "Failed to create backup"
+        });
+      }
+    } catch (err: any) {
+      Swal.fire({
+        icon: "error",
+        title: "Error",
+        text: err?.message || "An unexpected error occurred"
+      });
+    } finally {
+      setCreatingBackup(false);
+    }
+  };
+
+  const handleDownloadLiveBackup = () => {
+    window.location.href = "/api/admin/backup?action=download";
+  };
+
+  const handleDownloadServerBackup = (filename: string) => {
+    window.location.href = `/api/admin/backup?action=download-file&filename=${encodeURIComponent(filename)}`;
+  };
+
+  const handleRestoreServerFile = async (filename: string) => {
+    const confirm = await Swal.fire({
+      title: "Restore Database?",
+      html: `Are you sure you want to restore from <b>${filename}</b>?<br/><br/><span style="color:#ef4444;font-weight:bold;">⚠️ WARNING: This will overwrite current database records with the backup data!</span>`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#ef4444",
+      cancelButtonColor: "#374151",
+      confirmButtonText: "Yes, Restore Now!"
+    });
+
+    if (!confirm.isConfirmed) return;
+
+    try {
+      setRestoringBackup(true);
+      const res = await fetch("/api/admin/backup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "restore-file", filename })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        Swal.fire({
+          icon: "success",
+          title: "Database Restored!",
+          text: `Successfully restored ${data.result?.totalRestored || 0} records across all tables.`,
+        });
+        await fetchBackups();
+      } else {
+        Swal.fire({
+          icon: "error",
+          title: "Restore Failed",
+          text: data.error || "Failed to restore database"
+        });
+      }
+    } catch (err: any) {
+      Swal.fire({
+        icon: "error",
+        title: "Restore Error",
+        text: err?.message || "Failed to restore backup"
+      });
+    } finally {
+      setRestoringBackup(false);
+    }
+  };
+
+  const handleDeleteServerFile = async (filename: string) => {
+    const confirm = await Swal.fire({
+      title: "Delete Backup File?",
+      text: `Are you sure you want to delete "${filename}"?`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#ef4444",
+      cancelButtonColor: "#374151",
+      confirmButtonText: "Yes, Delete"
+    });
+
+    if (!confirm.isConfirmed) return;
+
+    try {
+      const res = await fetch(`/api/admin/backup?filename=${encodeURIComponent(filename)}`, {
+        method: "DELETE"
+      });
+      if (res.ok) {
+        Swal.fire({
+          icon: "success",
+          title: "Deleted!",
+          text: "Backup file deleted.",
+          timer: 1500,
+          showConfirmButton: false
+        });
+        await fetchBackups();
+      } else {
+        const data = await res.json();
+        Swal.fire({
+          icon: "error",
+          title: "Failed",
+          text: data.error || "Failed to delete file"
+        });
+      }
+    } catch (err: any) {
+      Swal.fire({
+        icon: "error",
+        title: "Error",
+        text: err?.message || "Failed to delete file"
+      });
+    }
+  };
+
+  const handleFileUploadRestore = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (evt) => {
+      try {
+        const jsonText = evt.target?.result as string;
+        const parsed = JSON.parse(jsonText);
+
+        if (!parsed.metadata || !parsed.data) {
+          Swal.fire({
+            icon: "error",
+            title: "Invalid File",
+            text: "This file is not a valid ProfitZoneBD backup file."
+          });
+          return;
+        }
+
+        const confirm = await Swal.fire({
+          title: "Restore from Uploaded File?",
+          html: `
+            <div style="text-align: left; font-size: 14px;">
+              <p><b>Backup Date:</b> ${parsed.metadata.timestamp || "Unknown"}</p>
+              <p><b>Total Records:</b> ${parsed.metadata.totalRecords || 0}</p>
+              <br/>
+              <p style="color: #ef4444; font-weight: bold;">⚠️ WARNING: This will overwrite current database records with the uploaded backup!</p>
+            </div>
+          `,
+          icon: "warning",
+          showCancelButton: true,
+          confirmButtonColor: "#ef4444",
+          cancelButtonColor: "#374151",
+          confirmButtonText: "Yes, Restore Uploaded Backup"
+        });
+
+        if (!confirm.isConfirmed) return;
+
+        setRestoringBackup(true);
+        const res = await fetch("/api/admin/backup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "restore-upload", backupData: parsed })
+        });
+        const data = await res.json();
+
+        if (res.ok) {
+          Swal.fire({
+            icon: "success",
+            title: "Database Restored!",
+            text: `Successfully restored ${data.result?.totalRestored || 0} records.`
+          });
+          await fetchBackups();
+        } else {
+          Swal.fire({
+            icon: "error",
+            title: "Restore Failed",
+            text: data.error || "Failed to restore database."
+          });
+        }
+      } catch (err: any) {
+        Swal.fire({
+          icon: "error",
+          title: "File Parse Error",
+          text: "Could not parse JSON backup file."
+        });
+      } finally {
+        setRestoringBackup(false);
+        e.target.value = "";
+      }
+    };
+    reader.readAsText(file);
   };
 
   const handleProfileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -323,6 +579,18 @@ export default function AdminSettingsPage() {
           >
             <User size={18} />
             <span>Admin & Referral</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab("backup")}
+            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all ${
+              activeTab === "backup"
+                ? "bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-lg shadow-red-600/30"
+                : "text-gray-400 hover:text-white"
+            }`}
+          >
+            <Database size={18} />
+            <span>Database Backup</span>
           </button>
         </div>
       </div>
@@ -596,6 +864,246 @@ export default function AdminSettingsPage() {
               {savingProfile ? "Updating Settings..." : "Save Settings"}
             </button>
           </form>
+        </div>
+      )}
+
+      {/* ================= TAB 3: DATABASE BACKUP & RESTORE ================= */}
+      {activeTab === "backup" && (
+        <div className="space-y-8">
+          {/* Quick Action Header Card */}
+          <div className="bg-gradient-to-r from-red-950/40 via-black to-zinc-950 p-6 sm:p-8 rounded-3xl border border-red-500/20 shadow-xl">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+              <div>
+                <div className="inline-flex items-center gap-2 px-3 py-1 bg-red-500/10 border border-red-500/20 rounded-full text-red-400 text-xs font-bold mb-3">
+                  <Database size={14} />
+                  <span>PostgreSQL Data Management</span>
+                </div>
+                <h3 className="text-2xl font-bold text-white mb-2">Database Backup & Recovery</h3>
+                <p className="text-gray-400 text-sm max-w-xl">
+                  সম্পূর্ণ ডাটাবেসের (Users, Deposits, Withdrawals, Packages, Tasks) ব্যাকআপ ডাউনলোড করুন অথবা সার্ভারে ব্যাকআপ সেভ করে রাখুন।
+                </p>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  onClick={handleDownloadLiveBackup}
+                  className="flex items-center gap-2 px-5 py-3 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl shadow-lg shadow-red-600/20 transition-all hover:scale-105 text-sm"
+                >
+                  <Download size={18} />
+                  Download Live Backup
+                </button>
+
+                <button
+                  onClick={handleCreateServerBackup}
+                  disabled={creatingBackup}
+                  className="flex items-center gap-2 px-5 py-3 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-white font-bold rounded-xl border border-white/10 transition-all text-sm"
+                >
+                  {creatingBackup ? <Loader2 className="animate-spin" size={18} /> : <Save size={18} />}
+                  {creatingBackup ? "Creating..." : "Save on Server"}
+                </button>
+
+                <button
+                  onClick={fetchBackups}
+                  disabled={loadingBackups}
+                  title="Refresh"
+                  className="p-3 bg-white/5 hover:bg-white/10 text-gray-400 hover:text-white rounded-xl border border-white/10 transition-all"
+                >
+                  <RefreshCw className={loadingBackups ? "animate-spin" : ""} size={18} />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Database Live Stats Grid */}
+          <div>
+            <h4 className="text-sm font-semibold uppercase tracking-wider text-gray-400 mb-4 flex items-center gap-2">
+              <HardDrive size={16} className="text-red-500" />
+              Live Database Overview
+            </h4>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              <div className="bg-[#111] border border-white/10 p-5 rounded-2xl">
+                <p className="text-xs text-gray-400 font-medium">Total Users</p>
+                <p className="text-2xl font-black text-white mt-1">{dbStats.counts?.users ?? 0}</p>
+              </div>
+              <div className="bg-[#111] border border-white/10 p-5 rounded-2xl">
+                <p className="text-xs text-gray-400 font-medium">Deposits</p>
+                <p className="text-2xl font-black text-emerald-400 mt-1">{dbStats.counts?.deposits ?? 0}</p>
+              </div>
+              <div className="bg-[#111] border border-white/10 p-5 rounded-2xl">
+                <p className="text-xs text-gray-400 font-medium">Withdrawals</p>
+                <p className="text-2xl font-black text-amber-400 mt-1">{dbStats.counts?.withdrawals ?? 0}</p>
+              </div>
+              <div className="bg-[#111] border border-white/10 p-5 rounded-2xl">
+                <p className="text-xs text-gray-400 font-medium">User Packages</p>
+                <p className="text-2xl font-black text-blue-400 mt-1">{dbStats.counts?.user_packages ?? 0}</p>
+              </div>
+              <div className="bg-[#111] border border-white/10 p-5 rounded-2xl">
+                <p className="text-xs text-gray-400 font-medium">Tasks & Activity</p>
+                <p className="text-2xl font-black text-purple-400 mt-1">{dbStats.counts?.user_tasks ?? 0}</p>
+              </div>
+              <div className="bg-[#111] border border-white/10 p-5 rounded-2xl">
+                <p className="text-xs text-gray-400 font-medium">Packages Defined</p>
+                <p className="text-2xl font-black text-white mt-1">{dbStats.counts?.packages ?? 0}</p>
+              </div>
+              <div className="bg-[#111] border border-white/10 p-5 rounded-2xl">
+                <p className="text-xs text-gray-400 font-medium">System Settings</p>
+                <p className="text-2xl font-black text-white mt-1">{dbStats.counts?.system_settings ?? 0}</p>
+              </div>
+              <div className="bg-gradient-to-br from-red-950/30 to-black border border-red-500/30 p-5 rounded-2xl">
+                <p className="text-xs text-red-400 font-medium">Total Records</p>
+                <p className="text-2xl font-black text-red-400 mt-1">{dbStats.totalRecords ?? 0}</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Upload and Restore Section */}
+          <div className="bg-[#111] border border-white/10 p-6 sm:p-8 rounded-3xl">
+            <div className="flex items-start gap-4 mb-4">
+              <div className="w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
+                <UploadCloud size={20} />
+              </div>
+              <div>
+                <h4 className="text-lg font-bold text-white">Restore from Backup File (.json)</h4>
+                <p className="text-sm text-gray-400 mt-0.5">
+                  কম্পিউটার থেকে পূর্বে ডাউনলোড করা JSON ব্যাকআপ ফাইল সিলেক্ট করে ডাটাবেস রিস্টোর করুন।
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 border-2 border-dashed border-white/10 hover:border-red-500/50 rounded-2xl p-6 text-center transition-colors bg-black/40">
+              <input
+                type="file"
+                id="backup-file-input"
+                accept=".json"
+                onChange={handleFileUploadRestore}
+                disabled={restoringBackup}
+                className="hidden"
+              />
+              <label
+                htmlFor="backup-file-input"
+                className="cursor-pointer flex flex-col items-center justify-center gap-2"
+              >
+                <UploadCloud size={36} className="text-gray-400" />
+                <span className="text-sm font-semibold text-gray-200">
+                  {restoringBackup ? "Restoring Database..." : "Click to select a ProfitZoneBD backup file (.json)"}
+                </span>
+                <span className="text-xs text-gray-500">Only JSON backup files exported from this system are supported</span>
+              </label>
+            </div>
+          </div>
+
+          {/* Server Stored Backups List */}
+          <div className="bg-[#111] border border-white/10 p-6 sm:p-8 rounded-3xl">
+            <div className="flex items-center justify-between mb-6">
+              <div>
+                <h4 className="text-lg font-bold text-white flex items-center gap-2">
+                  <FileText size={20} className="text-red-500" />
+                  Server Stored Backups
+                </h4>
+                <p className="text-xs text-gray-400 mt-0.5">
+                  সার্ভারের <code className="text-red-400 font-mono">backups/</code> ফোল্ডারে সংরক্ষিত ব্যাকআপ ফাইলসমূহ
+                </p>
+              </div>
+              <span className="px-3 py-1 bg-white/5 border border-white/10 rounded-full text-xs font-mono text-gray-300">
+                {serverBackups.length} Files
+              </span>
+            </div>
+
+            {loadingBackups ? (
+              <div className="flex items-center justify-center py-12">
+                <Loader2 className="animate-spin text-red-500" size={32} />
+              </div>
+            ) : serverBackups.length === 0 ? (
+              <div className="text-center py-12 border border-dashed border-white/10 rounded-2xl">
+                <Database size={40} className="mx-auto text-gray-600 mb-3" />
+                <p className="text-gray-300 font-medium">No backups stored on server yet</p>
+                <p className="text-xs text-gray-500 mt-1">
+                  Click &quot;Save on Server&quot; above to create your first server backup.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {serverBackups.map((b) => (
+                  <div
+                    key={b.filename}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 bg-black/60 border border-white/5 hover:border-white/15 rounded-2xl transition-all"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center text-gray-400 shrink-0">
+                        <FileText size={20} />
+                      </div>
+                      <div>
+                        <p className="text-sm font-mono font-bold text-white truncate max-w-xs sm:max-w-md">
+                          {b.filename}
+                        </p>
+                        <div className="flex items-center gap-3 text-xs text-gray-400 mt-1">
+                          <span>{new Date(b.createdAt).toLocaleString()}</span>
+                          <span>•</span>
+                          <span>{(b.size / 1024).toFixed(1)} KB</span>
+                          {b.metadata?.totalRecords !== undefined && (
+                            <>
+                              <span>•</span>
+                              <span className="text-red-400 font-medium">{b.metadata.totalRecords} records</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 self-end sm:self-auto">
+                      <button
+                        onClick={() => handleDownloadServerBackup(b.filename)}
+                        title="Download"
+                        className="p-2.5 bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white rounded-xl transition-colors"
+                      >
+                        <Download size={16} />
+                      </button>
+                      <button
+                        onClick={() => handleRestoreServerFile(b.filename)}
+                        disabled={restoringBackup}
+                        className="px-3 py-2 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 font-semibold rounded-xl text-xs transition-colors flex items-center gap-1.5"
+                      >
+                        <RefreshCw size={14} /> Restore
+                      </button>
+                      <button
+                        onClick={() => handleDeleteServerFile(b.filename)}
+                        title="Delete"
+                        className="p-2.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-xl transition-colors"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* VPS Crontab / Terminal Guide */}
+          <div className="bg-[#111] border border-white/10 p-6 rounded-3xl">
+            <h4 className="text-sm font-bold text-white mb-2 flex items-center gap-2">
+              <ShieldAlert size={16} className="text-red-500" />
+              Terminal & VPS Automated Daily Backup (Crontab)
+            </h4>
+            <p className="text-xs text-gray-400 mb-4">
+              আপনি চাইলে সরাসরি সার্ভারের টার্মিনালে নিচের কমান্ডগুলো দিয়ে ব্যাকআপ নিতে পারেন অথবা Crontab সেট করতে পারেন:
+            </p>
+            <div className="space-y-2 font-mono text-xs">
+              <div className="p-3 bg-black rounded-xl border border-white/5 flex items-center justify-between">
+                <span className="text-gray-300">npm run db:backup</span>
+                <span className="text-gray-500"># ম্যানুয়াল ব্যাকআপ তৈরি করতে</span>
+              </div>
+              <div className="p-3 bg-black rounded-xl border border-white/5 flex items-center justify-between">
+                <span className="text-gray-300">npm run db:restore</span>
+                <span className="text-gray-500"># সর্বশেষ ব্যাকআপ থেকে রিস্টোর করতে</span>
+              </div>
+              <div className="p-3 bg-black rounded-xl border border-white/5 flex items-center justify-between">
+                <span className="text-gray-300">0 3 * * * /var/www/z-profitzonebd/scripts/backup-cron.sh &gt;&gt; /var/www/z-profitzonebd/backups/cron.log 2&gt;&amp;1</span>
+                <span className="text-gray-500"># প্রতিদিন রাত ৩টায় অটো ব্যাকআপ</span>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

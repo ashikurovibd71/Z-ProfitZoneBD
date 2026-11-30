@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { ListTodo, Plus, Loader2, Trash2, Link as LinkIcon, ExternalLink, CheckSquare, Square } from "lucide-react";
+import { ListTodo, Plus, Loader2, Trash2, Edit2, Link as LinkIcon, ExternalLink, CheckSquare, Square } from "lucide-react";
 import Swal from 'sweetalert2';
 
 type Task = {
@@ -20,6 +20,7 @@ export default function AdminTasksPage() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [showModal, setShowModal] = useState(false);
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
 
   const [formData, setFormData] = useState({
     title: '',
@@ -45,6 +46,24 @@ export default function AdminTasksPage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleOpenCreateModal = () => {
+    setEditingTask(null);
+    setFormData({ title: '', url: '', type: 'auto', rewardAmount: '', durationSeconds: '30' });
+    setShowModal(true);
+  };
+
+  const handleOpenEditModal = (task: Task) => {
+    setEditingTask(task);
+    setFormData({
+      title: task.title,
+      url: task.url,
+      type: task.type,
+      rewardAmount: String(task.rewardAmount),
+      durationSeconds: String(task.durationSeconds)
+    });
+    setShowModal(true);
   };
 
   const handleDelete = async (ids: string[], taskTitle?: string) => {
@@ -119,29 +138,33 @@ export default function AdminTasksPage() {
     }
   };
 
-  const handleCreateTask = async (e: React.FormEvent) => {
+  const handleSubmitTask = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
     try {
-      const res = await fetch('/api/admin/tasks', {
-        method: 'POST',
+      const url = editingTask ? `/api/admin/tasks/${editingTask.id}` : '/api/admin/tasks';
+      const method = editingTask ? 'PUT' : 'POST';
+
+      const res = await fetch(url, {
+        method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData)
       });
       if (res.ok) {
         setShowModal(false);
+        setEditingTask(null);
         setFormData({ title: '', url: '', type: 'auto', rewardAmount: '', durationSeconds: '30' });
         fetchTasks();
         Swal.fire({
           icon: 'success',
-          title: 'Created!',
-          text: 'Task created successfully.',
+          title: editingTask ? 'Updated!' : 'Created!',
+          text: editingTask ? 'Task updated successfully.' : 'Task created successfully.',
           timer: 1500,
           showConfirmButton: false
         });
       } else {
         const data = await res.json();
-        Swal.fire(data.error || 'Failed to create task');
+        Swal.fire(data.error || (editingTask ? 'Failed to update task' : 'Failed to create task'));
       }
     } catch (error) {
       Swal.fire('An error occurred');
@@ -185,7 +208,7 @@ export default function AdminTasksPage() {
           )}
 
           <button 
-            onClick={() => setShowModal(true)}
+            onClick={handleOpenCreateModal}
             className="flex items-center justify-center gap-2 px-5 py-2.5 bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-bold text-sm transition-all shadow-lg shadow-orange-600/20"
           >
             <Plus size={18} /> Create Task
@@ -206,7 +229,7 @@ export default function AdminTasksPage() {
             <p className="text-base font-semibold text-white">No tasks created yet.</p>
             <p className="text-xs text-gray-500 max-w-sm mx-auto">Click "Create Task" button above to add daily reward tasks for your users.</p>
             <button
-              onClick={() => setShowModal(true)}
+              onClick={handleOpenCreateModal}
               className="inline-flex items-center gap-2 px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs font-bold transition-all"
             >
               <Plus size={16} /> Create First Task
@@ -223,7 +246,7 @@ export default function AdminTasksPage() {
                 }`}
               >
                 <div>
-                  {/* Top Bar: Checkbox + Badges + Clear Delete Button */}
+                  {/* Top Bar: Checkbox + Badges + Edit/Delete Buttons */}
                   <div className="flex items-center justify-between mb-4 gap-2">
                     <div className="flex items-center gap-2">
                       <button
@@ -242,17 +265,28 @@ export default function AdminTasksPage() {
                       </span>
                     </div>
 
-                    {/* ALWAYS VISIBLE DELETE BUTTON */}
-                    <button 
-                      type="button"
-                      onClick={() => handleDelete([task.id], task.title)}
-                      disabled={isDeleting}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-red-500/10 hover:bg-red-600 text-red-400 hover:text-white rounded-xl border border-red-500/20 transition-all text-xs font-bold shadow-sm"
-                      title="Delete this task"
-                    >
-                      <Trash2 size={15} />
-                      <span>Delete</span>
-                    </button>
+                    {/* CARD ACTIONS: EDIT & DELETE */}
+                    <div className="flex items-center gap-1.5">
+                      <button 
+                        type="button"
+                        onClick={() => handleOpenEditModal(task)}
+                        className="flex items-center gap-1.5 px-3 py-1.5 bg-orange-500/10 hover:bg-orange-600 text-orange-400 hover:text-white rounded-xl border border-orange-500/20 transition-all text-xs font-bold shadow-sm"
+                        title="Edit this task"
+                      >
+                        <Edit2 size={13} />
+                        <span>Edit</span>
+                      </button>
+                      <button 
+                        type="button"
+                        onClick={() => handleDelete([task.id], task.title)}
+                        disabled={isDeleting}
+                        className="flex items-center gap-1.5 px-3 py-1.5 bg-red-500/10 hover:bg-red-600 text-red-400 hover:text-white rounded-xl border border-red-500/20 transition-all text-xs font-bold shadow-sm"
+                        title="Delete this task"
+                      >
+                        <Trash2 size={13} />
+                        <span>Delete</span>
+                      </button>
+                    </div>
                   </div>
                   
                   {/* Title & Reward */}
@@ -289,15 +323,23 @@ export default function AdminTasksPage() {
         )}
       </div>
 
-      {/* Create Task Modal */}
+      {/* Create / Edit Task Modal */}
       {showModal && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-[#141414] border border-white/10 p-6 sm:p-8 rounded-3xl w-full max-w-md animate-in zoom-in-95 duration-200 shadow-2xl">
             <h3 className="text-2xl font-bold text-white mb-6 flex items-center gap-2">
-              <Plus className="text-orange-500" size={24} /> Create New Task
+              {editingTask ? (
+                <>
+                  <Edit2 className="text-orange-500" size={24} /> Edit Task
+                </>
+              ) : (
+                <>
+                  <Plus className="text-orange-500" size={24} /> Create New Task
+                </>
+              )}
             </h3>
             
-            <form onSubmit={handleCreateTask} className="space-y-4">
+            <form onSubmit={handleSubmitTask} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1.5">Task Title *</label>
                 <input 
@@ -352,7 +394,7 @@ export default function AdminTasksPage() {
 
               <div className="flex gap-3 pt-4">
                 <button 
-                  type="button" onClick={() => setShowModal(false)}
+                  type="button" onClick={() => { setShowModal(false); setEditingTask(null); }}
                   className="flex-1 py-3 bg-white/5 hover:bg-white/10 text-white rounded-xl font-bold text-sm transition-colors"
                 >
                   Cancel
@@ -361,7 +403,7 @@ export default function AdminTasksPage() {
                   type="submit" disabled={submitting}
                   className="flex-1 py-3 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white rounded-xl font-bold text-sm transition-colors flex items-center justify-center gap-2 shadow-lg shadow-orange-600/30"
                 >
-                  {submitting ? <Loader2 className="animate-spin" size={18} /> : 'Create Task'}
+                  {submitting ? <Loader2 className="animate-spin" size={18} /> : (editingTask ? 'Save Changes' : 'Create Task')}
                 </button>
               </div>
             </form>

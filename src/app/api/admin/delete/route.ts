@@ -38,6 +38,38 @@ export async function DELETE(req: Request) {
         .execute();
     }
 
+    if (entity === 'Package') {
+      const userPackageRepo = AppDataSource.getRepository(UserPackage);
+      await userPackageRepo
+        .createQueryBuilder()
+        .delete()
+        .where('"packageId" IN (:...ids)', { ids })
+        .execute();
+    }
+
+    if (entity === 'User') {
+      await AppDataSource.getRepository(UserTask)
+        .createQueryBuilder()
+        .delete()
+        .where('"userId" IN (:...ids)', { ids })
+        .execute();
+      await AppDataSource.getRepository(UserPackage)
+        .createQueryBuilder()
+        .delete()
+        .where('"userId" IN (:...ids)', { ids })
+        .execute();
+      await AppDataSource.getRepository(Deposit)
+        .createQueryBuilder()
+        .delete()
+        .where('"userId" IN (:...ids)', { ids })
+        .execute();
+      await AppDataSource.getRepository(Withdrawal)
+        .createQueryBuilder()
+        .delete()
+        .where('"userId" IN (:...ids)', { ids })
+        .execute();
+    }
+
     await repo.delete(ids);
     
     return NextResponse.json({ success: true, message: `Deleted ${ids.length} records from ${entity}` });

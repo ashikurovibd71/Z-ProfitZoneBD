@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Package as PackageIcon, Plus, Loader2, Trash2 } from "lucide-react";
+import { Package as PackageIcon, Plus, Loader2, Trash2, Edit2 } from "lucide-react";
 import Swal from 'sweetalert2';
 
 type Package = {
@@ -20,6 +20,7 @@ export default function AdminPackagesPage() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [showModal, setShowModal] = useState(false);
+  const [editingPackage, setEditingPackage] = useState<Package | null>(null);
 
   const [formData, setFormData] = useState({
     name: '',
@@ -45,6 +46,24 @@ export default function AdminPackagesPage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleOpenCreateModal = () => {
+    setEditingPackage(null);
+    setFormData({ name: '', description: '', price: '', durationDays: '', dailyTasks: '' });
+    setShowModal(true);
+  };
+
+  const handleOpenEditModal = (pkg: Package) => {
+    setEditingPackage(pkg);
+    setFormData({
+      name: pkg.name,
+      description: pkg.description || '',
+      price: String(pkg.price),
+      durationDays: String(pkg.durationDays),
+      dailyTasks: String(pkg.dailyTasks)
+    });
+    setShowModal(true);
   };
 
   const handleDelete = async (ids: string[]) => {
@@ -95,22 +114,32 @@ export default function AdminPackagesPage() {
     }
   };
 
-  const handleCreatePackage = async (e: React.FormEvent) => {
+  const handleSubmitPackage = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
     try {
-      const res = await fetch('/api/admin/packages', {
-        method: 'POST',
+      const url = editingPackage ? `/api/admin/packages/${editingPackage.id}` : '/api/admin/packages';
+      const method = editingPackage ? 'PUT' : 'POST';
+
+      const res = await fetch(url, {
+        method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData)
       });
       if (res.ok) {
         setShowModal(false);
+        setEditingPackage(null);
         setFormData({ name: '', description: '', price: '', durationDays: '', dailyTasks: '' });
         fetchPackages();
+        Swal.fire({
+          icon: 'success',
+          title: editingPackage ? 'Package Updated!' : 'Package Created!',
+          timer: 1500,
+          showConfirmButton: false
+        });
       } else {
         const data = await res.json();
-        Swal.fire(data.error || 'Failed to create package');
+        Swal.fire(data.error || (editingPackage ? 'Failed to update package' : 'Failed to create package'));
       }
     } catch (error) {
       console.error(error);
@@ -130,7 +159,7 @@ export default function AdminPackagesPage() {
           <p className="text-gray-400">Create and manage task packages for users.</p>
         </div>
         <button 
-          onClick={() => setShowModal(true)}
+          onClick={handleOpenCreateModal}
           className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors"
         >
           <Plus size={20} /> Create Package
@@ -149,41 +178,58 @@ export default function AdminPackagesPage() {
           </div>
         ) : (
           packages.map((pkg) => (
-            <div key={pkg.id} className="bg-[#111] border border-white/10 p-6 rounded-3xl relative group">
-              <button 
-                onClick={() => handleDelete([pkg.id])}
-                className="absolute top-4 right-4 p-2 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white rounded-lg transition-colors opacity-0 group-hover:opacity-100"
-              >
-                <Trash2 size={16} />
-              </button>
-              
-              <h3 className="text-xl font-bold text-white mb-2">{pkg.name}</h3>
-              <p className="text-2xl font-black text-blue-400 mb-4">৳ {Number(pkg.price).toFixed(2)}</p>
-              
-              <div className="space-y-2 mb-4 text-sm text-gray-300">
-                <div className="flex justify-between border-b border-white/5 pb-2">
-                  <span>Duration:</span>
-                  <span className="font-bold text-white">{pkg.durationDays} Days</span>
+            <div key={pkg.id} className="bg-[#111] border border-white/10 hover:border-white/20 p-6 rounded-3xl relative group transition-all flex flex-col justify-between">
+              <div>
+                <div className="flex items-start justify-between gap-4 mb-2">
+                  <h3 className="text-xl font-bold text-white">{pkg.name}</h3>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button 
+                      onClick={() => handleOpenEditModal(pkg)}
+                      className="p-2 bg-blue-500/10 hover:bg-blue-600 text-blue-400 hover:text-white rounded-xl border border-blue-500/20 transition-all text-xs font-semibold flex items-center gap-1"
+                      title="Edit Package"
+                    >
+                      <Edit2 size={14} />
+                      <span className="hidden sm:inline">Edit</span>
+                    </button>
+                    <button 
+                      onClick={() => handleDelete([pkg.id])}
+                      className="p-2 bg-red-500/10 hover:bg-red-600 text-red-400 hover:text-white rounded-xl border border-red-500/20 transition-all text-xs font-semibold flex items-center gap-1"
+                      title="Delete Package"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex justify-between border-b border-white/5 pb-2">
-                  <span>Daily Tasks:</span>
-                  <span className="font-bold text-white">{pkg.dailyTasks} Tasks</span>
+
+                <p className="text-2xl font-black text-blue-400 mb-4">৳ {Number(pkg.price).toFixed(2)}</p>
+                
+                <div className="space-y-2 mb-4 text-sm text-gray-300">
+                  <div className="flex justify-between border-b border-white/5 pb-2">
+                    <span>Duration:</span>
+                    <span className="font-bold text-white">{pkg.durationDays} Days</span>
+                  </div>
+                  <div className="flex justify-between border-b border-white/5 pb-2">
+                    <span>Daily Tasks:</span>
+                    <span className="font-bold text-white">{pkg.dailyTasks} Tasks</span>
+                  </div>
                 </div>
+                
+                <p className="text-xs text-gray-500 line-clamp-3">{pkg.description}</p>
               </div>
-              
-              <p className="text-xs text-gray-500 line-clamp-3">{pkg.description}</p>
             </div>
           ))
         )}
       </div>
 
-      {/* Create Modal */}
+      {/* Create / Edit Modal */}
       {showModal && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-[#111] border border-white/10 p-8 rounded-3xl w-full max-w-md animate-in zoom-in-95 duration-200">
-            <h3 className="text-2xl font-bold text-white mb-6">Create New Package</h3>
+            <h3 className="text-2xl font-bold text-white mb-6">
+              {editingPackage ? 'Edit Package' : 'Create New Package'}
+            </h3>
             
-            <form onSubmit={handleCreatePackage} className="space-y-4">
+            <form onSubmit={handleSubmitPackage} className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-gray-400 mb-1">Package Name</label>
                 <input 
@@ -234,7 +280,7 @@ export default function AdminPackagesPage() {
 
               <div className="flex gap-4 pt-4">
                 <button 
-                  type="button" onClick={() => setShowModal(false)}
+                  type="button" onClick={() => { setShowModal(false); setEditingPackage(null); }}
                   className="flex-1 py-3 bg-white/5 hover:bg-white/10 text-white rounded-xl font-medium transition-colors"
                 >
                   Cancel
@@ -243,7 +289,7 @@ export default function AdminPackagesPage() {
                   type="submit" disabled={submitting}
                   className="flex-1 py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-xl font-medium transition-colors flex items-center justify-center"
                 >
-                  {submitting ? <Loader2 className="animate-spin" size={20} /> : 'Create Package'}
+                  {submitting ? <Loader2 className="animate-spin" size={20} /> : (editingPackage ? 'Save Changes' : 'Create Package')}
                 </button>
               </div>
             </form>

@@ -12,16 +12,16 @@ export class Deposit {
   @Column({ type: 'decimal', precision: 10, scale: 2 })
   amount!: number;
 
-  @Column()
+  @Column({ type: 'varchar' })
   paymentMethod!: string; // bkash, nagad, bank
 
-  @Column()
+  @Column({ type: 'varchar' })
   lastDigitNumber!: string;
 
-  @Column()
+  @Column({ type: 'varchar' })
   transactionId!: string;
 
-  @Column({ default: 'pending' }) // pending, approved, rejected
+  @Column({ type: 'varchar', default: 'pending' }) // pending, approved, rejected
   status!: string;
 
   @CreateDateColumn()

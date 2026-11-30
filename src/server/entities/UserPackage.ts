@@ -11,7 +11,7 @@ export class UserPackage {
   @JoinColumn({ name: 'userId' })
   user!: Relation<User>;
 
-  @ManyToOne(() => Package, (pkg: Package) => pkg.userPackages)
+  @ManyToOne(() => Package, (pkg: Package) => pkg.userPackages, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'packageId' })
   package!: Relation<Package>;
 
@@ -24,6 +24,6 @@ export class UserPackage {
   @Column({ type: 'timestamp' })
   expiresAt!: Date;
 
-  @Column({ default: 'active' })
+  @Column({ type: 'varchar', default: 'active' })
   status!: string; // 'active', 'expired'
 }

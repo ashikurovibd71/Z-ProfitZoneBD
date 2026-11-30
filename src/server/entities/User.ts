@@ -9,16 +9,16 @@ export class User {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Column()
+  @Column({ type: 'varchar' })
   fullName!: string;
 
-  @Column({ unique: true })
+  @Column({ type: 'varchar', unique: true })
   phone!: string;
 
   @Column({ type: 'varchar', unique: true, nullable: true })
   email!: string | null;
 
-  @Column()
+  @Column({ type: 'varchar' })
   passwordHash!: string;
 
   @Column({ type: 'varchar', nullable: true })
@@ -30,13 +30,13 @@ export class User {
   @Column({ type: 'varchar', nullable: true })
   nidBack!: string | null;
 
-  @Column({ default: 'pending' }) // pending, approved, rejected
+  @Column({ type: 'varchar', default: 'pending' }) // pending, approved, rejected
   kycStatus!: string;
 
-  @Column({ default: 'user' }) // admin, user
+  @Column({ type: 'varchar', default: 'user' }) // admin, user
   role!: string;
 
-  @Column({ default: true })
+  @Column({ type: 'boolean', default: true })
   isActive!: boolean;
 
   @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
